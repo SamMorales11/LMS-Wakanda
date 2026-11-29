@@ -6,8 +6,10 @@ import {
   gradeAuditLogs,
   courseClasses,
   courses,
+  programs,
   academicTerms,
   classEnrollments,
+  classLecturers,
   classSessions,
   attendanceLogs,
   assignments,
@@ -147,6 +149,24 @@ export interface IGradebookRepository {
     ipAddress?: string | null
   }): Promise<GradeAuditLog>
   findAuditLogsByClass(classId: string): Promise<GradeAuditLogDto[]>
+  findStudentEnrollmentsForKhs(studentId: string): Promise<{
+    student: EnrolledStudentInfo | null
+    enrollments: Array<{
+      classId: string
+      classCode: string
+      courseId: string
+      courseCode: string
+      courseName: string
+      credits: number
+      programName: string
+      termId: string
+      termCode: string
+      termName: string
+      termIsActive: boolean
+      termStartDate: string
+      lecturerName: string | null
+    }>
+  }>
 }
 
 export class GradebookRepository implements IGradebookRepository {
@@ -635,6 +655,67 @@ export class GradebookRepository implements IGradebookRepository {
       ipAddress: r.ipAddress,
       createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt)
     }))
+  }
+
+  public async findStudentEnrollmentsForKhs(studentId: string) {
+    const [studentRow] = await db
+      .select({
+        studentId: users.id,
+        name: users.name,
+        nimNidn: users.nimNidn,
+        email: users.email,
+        avatarUrl: users.avatarUrl
+      })
+      .from(users)
+      .where(eq(users.id, studentId))
+      .limit(1)
+
+    if (!studentRow) {
+      return { student: null, enrollments: [] }
+    }
+
+    const rows = await db
+      .select({
+        classId: courseClasses.id,
+        classCode: courseClasses.code,
+        courseId: courses.id,
+        courseCode: courses.code,
+        courseName: courses.name,
+        credits: courses.credits,
+        programName: programs.name,
+        termId: academicTerms.id,
+        termCode: academicTerms.code,
+        termName: academicTerms.name,
+        termIsActive: academicTerms.isActive,
+        termStartDate: academicTerms.startDate,
+        lecturerName: users.name
+      })
+      .from(classEnrollments)
+      .innerJoin(courseClasses, eq(classEnrollments.classId, courseClasses.id))
+      .innerJoin(courses, eq(courseClasses.courseId, courses.id))
+      .innerJoin(programs, eq(courses.programId, programs.id))
+      .innerJoin(academicTerms, eq(courseClasses.academicTermId, academicTerms.id))
+      .leftJoin(
+        classLecturers,
+        and(eq(classLecturers.classId, courseClasses.id), eq(classLecturers.isPrimary, true))
+      )
+      .leftJoin(users, eq(users.id, classLecturers.lecturerId))
+      .where(
+        and(
+          eq(classEnrollments.studentId, studentId),
+          inArray(classEnrollments.status, ['ENROLLED', 'COMPLETED'])
+        )
+      )
+      .orderBy(desc(academicTerms.startDate), asc(courses.code))
+
+    return {
+      student: studentRow,
+      enrollments: rows.map((r) => ({
+        ...r,
+        termStartDate: String(r.termStartDate),
+        lecturerName: r.lecturerName || null
+      }))
+    }
   }
 }
 

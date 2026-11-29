@@ -6,6 +6,7 @@ export type WorkspaceSectionId =
   | 'attendance'
   | 'assignments'
   | 'grades'
+  | 'khs'
   | 'ews'
   | 'directory'
   | 'classes-list'
@@ -45,6 +46,7 @@ export const NAV_ICONS: Record<WorkspaceSectionId, string> = {
     'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
   grades:
     'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+  khs: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
   ews: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z',
   directory:
     'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
@@ -95,7 +97,9 @@ export function buildWorkspaceNav(role: WorkspaceRole): WorkspaceNavItem[] {
     icon: NAV_ICONS.grades
   })
 
-  if (!isStudent) {
+  if (isStudent) {
+    items.push({ id: 'khs', label: 'KHS & Transkrip', icon: NAV_ICONS.khs })
+  } else {
     items.push({ id: 'ews', label: 'EWS & Analitik', icon: NAV_ICONS.ews })
   }
 

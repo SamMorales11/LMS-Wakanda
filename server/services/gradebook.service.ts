@@ -7,7 +7,10 @@ import type {
   StudentGradeBreakdownDto,
   ClassGradebookDto,
   ManualGradeAdjustmentDto,
-  GradeAuditLogDto
+  GradeAuditLogDto,
+  StudentKhsCourseItemDto,
+  StudentKhsSummaryDto,
+  StudentKhsTermOptionDto
 } from '~/types'
 import {
   gradebookRepository,
@@ -712,6 +715,132 @@ export class GradebookService {
     return {
       updatedCount,
       status
+    }
+  }
+
+  /**
+   * Mengagregasi Kartu Hasil Studi (KHS) & Transkrip Nilai mahasiswa lintas mata kuliah
+   */
+  public async getStudentKhs(studentId: string, requestedTermId?: string): Promise<StudentKhsSummaryDto> {
+    if (!studentId) {
+      throw new BadRequestError('ID mahasiswa wajib disertakan')
+    }
+
+    const { student, enrollments } = await this.repo.findStudentEnrollmentsForKhs(studentId)
+    if (!student) {
+      throw new NotFoundError(`Mahasiswa dengan ID '${studentId}' tidak ditemukan`)
+    }
+
+    // Kumpulkan daftar semester unik yang pernah diambil mahasiswa
+    const termMap = new Map<string, StudentKhsTermOptionDto>()
+    for (const enr of enrollments) {
+      if (!termMap.has(enr.termId)) {
+        termMap.set(enr.termId, {
+          id: enr.termId,
+          code: enr.termCode,
+          name: enr.termName,
+          isActive: enr.termIsActive
+        })
+      }
+    }
+    const availableTerms = Array.from(termMap.values())
+
+    // Hitung breakdown nilai akhir untuk seluruh kelas terdaftar mahasiswa
+    const allCourseItems = (
+      await Promise.all(
+        enrollments.map(async (enr): Promise<StudentKhsCourseItemDto | null> => {
+          const assessmentData = await this.repo.findClassAssessmentData(enr.classId)
+          if (!assessmentData) return null
+
+          const effectiveWeights = await this.getEffectiveWeights(enr.classId)
+          const weightMap = new Map<GradeComponent, number>()
+          for (const w of effectiveWeights) {
+            weightMap.set(w.componentName, w.weightPercentage)
+          }
+
+          const breakdown = this.calculateStudentBreakdown(student, assessmentData, weightMap)
+          const gradePoint = breakdown.finalGrade.gradePoint
+          const letterGrade = breakdown.finalGrade.letterGrade
+          const qualityPoints = Math.round(enr.credits * gradePoint * 100) / 100
+
+          return {
+            classId: enr.classId,
+            classCode: enr.classCode,
+            courseId: enr.courseId,
+            courseCode: enr.courseCode,
+            courseName: enr.courseName,
+            credits: enr.credits,
+            termId: enr.termId,
+            termCode: enr.termCode,
+            termName: enr.termName,
+            lecturerName: enr.lecturerName,
+            attendancePercentage: breakdown.attendance.attendancePercentage,
+            isAttendanceEligible: breakdown.attendance.isEligible,
+            attendanceScore: breakdown.attendance.score,
+            assignmentScore: breakdown.assignment.averageScore,
+            quizScore: breakdown.quiz.averageScore,
+            midtermScore: breakdown.midtermExam.score,
+            finalExamScore: breakdown.finalExam.score,
+            numericScore: breakdown.finalGrade.numericScore,
+            letterGrade,
+            gradePoint,
+            qualityPoints,
+            isPassed: letterGrade !== 'E',
+            gradeStatus: breakdown.finalGrade.status
+          }
+        })
+      )
+    ).filter((item): item is StudentKhsCourseItemDto => item !== null)
+
+    // Hitung Kumulatif (IPK) lintas seluruh semester
+    const cumulativeCreditsTaken = allCourseItems.reduce((sum, c) => sum + c.credits, 0)
+    const cumulativeCreditsPassed = allCourseItems.reduce((sum, c) => sum + (c.isPassed ? c.credits : 0), 0)
+    const cumulativeQualityPoints = Math.round(allCourseItems.reduce((sum, c) => sum + c.qualityPoints, 0) * 100) / 100
+    const ipk = cumulativeCreditsTaken > 0
+      ? Math.round((cumulativeQualityPoints / cumulativeCreditsTaken) * 100) / 100
+      : 0
+
+    // Tentukan filter semester terpilih (default: semester aktif jika ada, atau ALL)
+    const isAllTerms = requestedTermId === 'ALL'
+    let selectedTerm: StudentKhsTermOptionDto | null = null
+    if (!isAllTerms) {
+      selectedTerm =
+        (requestedTermId ? availableTerms.find((t) => t.id === requestedTermId) : null) ||
+        availableTerms.find((t) => t.isActive) ||
+        availableTerms[0] ||
+        null
+    }
+
+    const filteredCourses = isAllTerms || !selectedTerm
+      ? allCourseItems
+      : allCourseItems.filter((c) => c.termId === selectedTerm.id)
+
+    const semesterCreditsTaken = filteredCourses.reduce((sum, c) => sum + c.credits, 0)
+    const semesterCreditsPassed = filteredCourses.reduce((sum, c) => sum + (c.isPassed ? c.credits : 0), 0)
+    const semesterQualityPoints = Math.round(filteredCourses.reduce((sum, c) => sum + c.qualityPoints, 0) * 100) / 100
+    const ips = semesterCreditsTaken > 0
+      ? Math.round((semesterQualityPoints / semesterCreditsTaken) * 100) / 100
+      : 0
+
+    return {
+      studentId: student.studentId,
+      studentName: student.name,
+      studentNim: student.nimNidn,
+      studentEmail: student.email,
+      programName: enrollments[0]?.programName || 'S1 Teknik Informatika',
+      selectedTermId: isAllTerms ? 'ALL' : (selectedTerm?.id ?? null),
+      selectedTermCode: isAllTerms ? 'ALL' : (selectedTerm?.code ?? null),
+      selectedTermName: isAllTerms ? 'Semua Semester (Transkrip Kumulatif)' : (selectedTerm?.name ?? null),
+      availableTerms,
+      semesterCreditsTaken,
+      semesterCreditsPassed,
+      semesterQualityPoints,
+      ips,
+      cumulativeCreditsTaken,
+      cumulativeCreditsPassed,
+      cumulativeQualityPoints,
+      ipk,
+      courses: filteredCourses
     }
   }
 }

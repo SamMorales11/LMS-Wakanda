@@ -6,6 +6,7 @@ import type {
   StudentAttendanceMatrixRowDto,
   AttendanceMatrixCellDto,
   AcademicReportMetadata,
+  StudentKhsSummaryDto,
   LetterGrade
 } from '~/types'
 import { gradebookService, type GradebookService } from './gradebook.service'
@@ -1748,6 +1749,269 @@ export class ExportService {
     </div>
   </div>
 
+</body>
+</html>
+    `.trim()
+  }
+
+  /**
+   * Menghasilkan dokumen HTML cetak resmi Kartu Hasil Studi (KHS) & Transkrip Mahasiswa
+   */
+  public generateStudentKhsHtml(khs: StudentKhsSummaryDto): string {
+    const now = new Date()
+    const months = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ]
+    const formattedDate = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`
+
+    const escapeHtml = (val: string) =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+
+    const rowsHtml = khs.courses.length > 0
+      ? khs.courses
+          .map((c, idx) => `
+          <tr>
+            <td class="text-center font-mono">${idx + 1}</td>
+            <td class="font-mono" style="font-weight: 700; color: #1E3A8A;">${escapeHtml(c.courseCode)}</td>
+            <td>
+              <div style="font-weight: 600; color: #0F172A;">${escapeHtml(c.courseName)}</div>
+              <div style="font-size: 7.5pt; color: #64748B;">Kelas ${escapeHtml(c.classCode)} &bull; ${escapeHtml(c.lecturerName || 'Dosen Pengampu')}</div>
+            </td>
+            <td class="text-center font-mono">${c.credits}</td>
+            <td class="text-center font-mono">${c.attendancePercentage.toFixed(1)}%</td>
+            <td class="text-center font-mono">${c.numericScore.toFixed(2)}</td>
+            <td class="text-center font-mono" style="font-weight: 800; color: ${c.letterGrade === 'E' ? '#DC2626' : '#0F172A'};">${c.letterGrade}</td>
+            <td class="text-center font-mono">${c.gradePoint.toFixed(2)}</td>
+            <td class="text-center font-mono" style="font-weight: 700;">${c.qualityPoints.toFixed(2)}</td>
+            <td class="text-center">
+              <span class="badge ${c.isPassed ? 'badge-green' : 'badge-red'}">${c.isPassed ? 'LULUS' : 'TIDAK LULUS'}</span>
+            </td>
+          </tr>
+        `)
+          .join('')
+      : `<tr><td colspan="10" class="text-center" style="padding: 20px; color: #64748B;">Belum ada mata kuliah terdaftar pada periode ini.</td></tr>`
+
+    return `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>KHS - ${escapeHtml(khs.studentName)} (${escapeHtml(khs.studentNim || '-')})</title>
+  <style>
+    @page { size: A4 portrait; margin: 15mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+      color: #0F172A;
+      background: #F1F5F9;
+      padding: 20px;
+      font-size: 10pt;
+      line-height: 1.45;
+    }
+    .action-toolbar {
+      max-width: 210mm;
+      margin: 0 auto 14px auto;
+      background: #1E3A8A;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .btn-print {
+      background: #0D9488;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 5px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sheet {
+      max-width: 210mm;
+      margin: 0 auto;
+      background: #fff;
+      padding: 28px 32px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+    }
+    .kop {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 3px double #0F172A;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .kop-text { flex: 1; text-align: center; }
+    .kop-ministry { font-size: 9.5pt; font-weight: 700; }
+    .kop-inst { font-size: 14pt; font-weight: 800; color: #1E3A8A; letter-spacing: 0.6px; }
+    .kop-sub { font-size: 9pt; font-weight: 600; color: #334155; }
+    .kop-addr { font-size: 8pt; color: #64748B; margin-top: 2px; }
+    .doc-title { text-align: center; margin-bottom: 16px; }
+    .doc-title h1 { font-size: 13pt; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    .doc-title p { font-size: 8.5pt; color: #475569; font-family: monospace; margin-top: 2px; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px 20px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      padding: 12px 16px;
+      border-radius: 4px;
+      margin-bottom: 16px;
+      font-size: 9pt;
+    }
+    .meta-row { display: flex; }
+    .meta-label { width: 125px; color: #475569; font-weight: 600; }
+    .meta-val { flex: 1; font-weight: 600; color: #0F172A; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 8.5pt; }
+    th, td { border: 1px solid #CBD5E1; padding: 6px 7px; }
+    th { background: #0F172A; color: #fff; font-weight: 700; text-align: center; font-size: 8pt; text-transform: uppercase; }
+    tr:nth-child(even) td { background: #F8FAFC; }
+    .font-mono { font-family: 'JetBrains Mono', Consolas, monospace; }
+    .text-center { text-align: center; }
+    .badge { padding: 2px 6px; border-radius: 3px; font-size: 7pt; font-weight: 700; font-family: monospace; }
+    .badge-green { background: #DCFCE7; color: #166534; }
+    .badge-red { background: #FEE2E2; color: #991B1B; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .sum-box {
+      border: 1px solid #CBD5E1;
+      border-top: 3px solid #1E3A8A;
+      background: #F8FAFC;
+      padding: 10px 12px;
+      border-radius: 4px;
+    }
+    .sum-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; font-weight: 700; }
+    .sum-val { font-size: 14pt; font-weight: 800; color: #1E3A8A; font-family: monospace; margin-top: 2px; }
+    .signatures {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 28px;
+      page-break-inside: avoid;
+    }
+    .sig-box { width: 240px; text-align: center; font-size: 9pt; }
+    .sig-role { font-weight: 600; color: #334155; margin-bottom: 56px; }
+    .sig-name { font-weight: 700; text-decoration: underline; }
+    .sig-id { font-size: 8pt; color: #64748B; margin-top: 2px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .action-toolbar { display: none !important; }
+      .sheet { box-shadow: none; padding: 0; }
+      th { background: #0F172A !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="action-toolbar">
+    <div style="font-weight: 700; font-size: 13px;">
+      Kartu Hasil Studi (KHS) &amp; Transkrip Nilai — Institut Teknologi Wakanda
+    </div>
+    <button class="btn-print" onclick="window.print()">Cetak / Simpan PDF</button>
+  </div>
+
+  <div class="sheet">
+    <div class="kop">
+      <div style="width: 60px; height: 60px; flex-shrink: 0;">
+        <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="50" cy="50" r="46" fill="#0F172A" stroke="#1E3A8A" stroke-width="4"/>
+          <path d="M50 18L76 82H63L50 48L37 82H24L50 18Z" fill="#FFFFFF"/>
+          <circle cx="50" cy="50" r="10" fill="#0D9488"/>
+        </svg>
+      </div>
+      <div class="kop-text">
+        <div class="kop-ministry">KEMENTERIAN PENDIDIKAN TINGGI, RISET, DAN TEKNOLOGI</div>
+        <div class="kop-inst">INSTITUT TEKNOLOGI WAKANDA</div>
+        <div class="kop-sub">FAKULTAS REKAYASA SISTEM CERDAS &amp; KOMPUTASI &bull; ${escapeHtml(khs.programName)}</div>
+        <div class="kop-addr">Kompleks Riset Terpadu Vibranium Valley Kav. 01-04, Wakanda City 13000 &bull; https://lms.wakanda.ac.id</div>
+      </div>
+    </div>
+
+    <div class="doc-title">
+      <h1>KARTU HASIL STUDI (KHS) MAHASISWA</h1>
+      <p>PERIODE: ${escapeHtml(khs.selectedTermName || 'Semester Aktif')}</p>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-row"><span class="meta-label">Nama Mahasiswa</span><span class="meta-val">: ${escapeHtml(khs.studentName)}</span></div>
+      <div class="meta-row"><span class="meta-label">NIM</span><span class="meta-val font-mono">: ${escapeHtml(khs.studentNim || '-')}</span></div>
+      <div class="meta-row"><span class="meta-label">Program Studi</span><span class="meta-val">: ${escapeHtml(khs.programName)}</span></div>
+      <div class="meta-row"><span class="meta-label">Email Institusi</span><span class="meta-val font-mono">: ${escapeHtml(khs.studentEmail)}</span></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 28px;">No</th>
+          <th style="width: 68px;">Kode</th>
+          <th style="text-align: left;">Mata Kuliah</th>
+          <th style="width: 36px;">SKS</th>
+          <th style="width: 58px;">Hadir</th>
+          <th style="width: 54px;">NA</th>
+          <th style="width: 44px;">Nilai</th>
+          <th style="width: 48px;">Bobot</th>
+          <th style="width: 52px;">Mutu</th>
+          <th style="width: 78px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+      <tfoot>
+        <tr style="background: #F1F5F9; font-weight: 700;">
+          <td colspan="3" style="text-align: right;">Total Periode Ini</td>
+          <td class="text-center font-mono">${khs.semesterCreditsTaken}</td>
+          <td colspan="4" style="text-align: right;">Total Mutu (SKS &times; Bobot)</td>
+          <td class="text-center font-mono">${khs.semesterQualityPoints.toFixed(2)}</td>
+          <td class="text-center font-mono">IPS: ${khs.ips.toFixed(2)}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="summary-grid">
+      <div class="sum-box">
+        <div class="sum-label">Indeks Prestasi Semester (IPS)</div>
+        <div class="sum-val">${khs.ips.toFixed(2)}</div>
+      </div>
+      <div class="sum-box" style="border-top-color: #0D9488;">
+        <div class="sum-label">Indeks Prestasi Kumulatif (IPK)</div>
+        <div class="sum-val" style="color: #0D9488;">${khs.ipk.toFixed(2)}</div>
+      </div>
+      <div class="sum-box">
+        <div class="sum-label">SKS Lulus / Diambil (Smt)</div>
+        <div class="sum-val">${khs.semesterCreditsPassed} / ${khs.semesterCreditsTaken}</div>
+      </div>
+      <div class="sum-box">
+        <div class="sum-label">Total SKS Kumulatif Lulus</div>
+        <div class="sum-val">${khs.cumulativeCreditsPassed} / ${khs.cumulativeCreditsTaken}</div>
+      </div>
+    </div>
+
+    <div class="signatures">
+      <div class="sig-box">
+        <div class="sig-role">Ketua Program Studi ${escapeHtml(khs.programName)}</div>
+        <div class="sig-name">Dr. Ir. Okoye Wakande, M.T.</div>
+        <div class="sig-id">NIDN: 197503152000032001</div>
+      </div>
+      <div class="sig-box">
+        <div style="font-size: 8.5pt; margin-bottom: 4px;">Wakanda City, ${formattedDate}</div>
+        <div class="sig-role" style="margin-bottom: 50px;">Bagian Administrasi Akademik (BAAK)</div>
+        <div class="sig-name">Wakanda Academic Space</div>
+        <div class="sig-id">Dokumen Sah Sistem Informasi Akademik</div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
     `.trim()

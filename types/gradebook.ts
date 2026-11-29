@@ -128,3 +128,57 @@ export interface GradeAuditLogDto {
   ipAddress: string | null
   createdAt: string
 }
+
+export interface StudentKhsTermOptionDto {
+  id: string
+  code: string
+  name: string
+  isActive: boolean
+}
+
+export interface StudentKhsCourseItemDto {
+  classId: string
+  classCode: string
+  courseId: string
+  courseCode: string
+  courseName: string
+  credits: number
+  termId: string
+  termCode: string
+  termName: string
+  lecturerName: string | null
+  attendancePercentage: number
+  isAttendanceEligible: boolean
+  attendanceScore: number
+  assignmentScore: number
+  quizScore: number
+  midtermScore: number | null
+  finalExamScore: number | null
+  numericScore: number
+  letterGrade: LetterGrade
+  gradePoint: number
+  qualityPoints: number
+  isPassed: boolean
+  gradeStatus: GradeStatus
+}
+
+export interface StudentKhsSummaryDto {
+  studentId: string
+  studentName: string
+  studentNim: string | null
+  studentEmail: string
+  programName: string
+  selectedTermId: string | null
+  selectedTermCode: string | null
+  selectedTermName: string | null
+  availableTerms: StudentKhsTermOptionDto[]
+  semesterCreditsTaken: number
+  semesterCreditsPassed: number
+  semesterQualityPoints: number
+  ips: number
+  cumulativeCreditsTaken: number
+  cumulativeCreditsPassed: number
+  cumulativeQualityPoints: number
+  ipk: number
+  courses: StudentKhsCourseItemDto[]
+}

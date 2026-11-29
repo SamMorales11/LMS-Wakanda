@@ -3,6 +3,7 @@ import { useAcademicStore } from './useAcademicStore'
 import type {
   ClassGradebookDto,
   StudentGradeBreakdownDto,
+  StudentKhsSummaryDto,
   GradeWeightItemDto,
   ConfigureGradeWeightsDto,
   ManualGradeAdjustmentDto,
@@ -14,8 +15,10 @@ import type {
 interface GradebookStoreState {
   gradebook: ClassGradebookDto | null
   myGrade: StudentGradeBreakdownDto | null
+  khsSummary: StudentKhsSummaryDto | null
   auditLogs: GradeAuditLogDto[]
   isLoading: boolean
+  isLoadingKhs: boolean
   isCalculating: boolean
   isSavingWeights: boolean
   isAdjusting: boolean
@@ -28,8 +31,10 @@ export const useGradebookStore = defineStore('gradebook', {
   state: (): GradebookStoreState => ({
     gradebook: null,
     myGrade: null,
+    khsSummary: null,
     auditLogs: [],
     isLoading: false,
+    isLoadingKhs: false,
     isCalculating: false,
     isSavingWeights: false,
     isAdjusting: false,
@@ -84,6 +89,33 @@ export const useGradebookStore = defineStore('gradebook', {
         return null
       } finally {
         this.isLoading = false
+      }
+    },
+
+    /**
+     * Mahasiswa: Memuat Kartu Hasil Studi (KHS) & Transkrip Nilai lintas mata kuliah
+     */
+    async fetchMyKhs(termId?: string): Promise<StudentKhsSummaryDto | null> {
+      this.isLoadingKhs = true
+      this.error = null
+      try {
+        const query = termId ? { termId } : undefined
+        const response = await $fetch<ApiResponse<StudentKhsSummaryDto>>(
+          '/api/students/khs',
+          { query }
+        )
+        if (response.success && response.data) {
+          this.khsSummary = response.data
+          return response.data
+        }
+        return null
+      } catch (err: any) {
+        const msg = err?.data?.statusMessage || err?.message || 'Gagal memuat KHS & transkrip nilai'
+        this.error = msg
+        console.warn('[GradebookStore] Gagal memuat KHS mahasiswa:', err)
+        return null
+      } finally {
+        this.isLoadingKhs = false
       }
     },
 

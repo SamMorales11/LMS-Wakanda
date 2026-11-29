@@ -4,6 +4,7 @@ import StudentSessionWorkspace from '~/components/workspace/StudentSessionWorksp
 import AttendanceRecapView from '~/components/workspace/AttendanceRecapView.vue'
 import AssignmentRecapView from '~/components/workspace/AssignmentRecapView.vue'
 import StudentGradesView from '~/components/workspace/StudentGradesView.vue'
+import StudentKhsView from '~/components/workspace/StudentKhsView.vue'
 import { buildWorkspaceNav, defaultSectionFor } from '~/utils/workspaceNav'
 
 definePageMeta({
@@ -27,6 +28,9 @@ const defaultSection = defaultSectionFor('student')
       </div>
       <div v-else-if="section === 'grades'" class="flex-1 overflow-y-auto">
         <StudentGradesView />
+      </div>
+      <div v-else-if="section === 'khs'" class="flex-1 overflow-y-auto">
+        <StudentKhsView />
       </div>
     </template>
   </StudentWorkspaceShell>
