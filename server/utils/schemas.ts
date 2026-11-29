@@ -214,6 +214,40 @@ export const signedReadUrlSchema = z.object({
 export type SignedReadUrlInput = z.infer<typeof signedReadUrlSchema>
 
 // ============================================================================
+// 6b. Class Sessions Update Schema (Manajemen Topik & Status Pertemuan P-1..16)
+// ============================================================================
+
+export const sessionStatusSchema = z.enum(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED'], {
+  errorMap: () => ({ message: 'Status pertemuan harus salah satu dari: SCHEDULED, IN_PROGRESS, COMPLETED' })
+})
+
+export const updateClassSessionSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(3, 'Judul pertemuan minimal 3 karakter')
+      .max(255, 'Judul pertemuan maksimal 255 karakter')
+      .optional(),
+    topicDescription: z
+      .string()
+      .trim()
+      .max(5000, 'Deskripsi topik maksimal 5000 karakter')
+      .optional()
+      .nullable(),
+    sessionDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal pertemuan harus YYYY-MM-DD')
+      .optional(),
+    status: sessionStatusSchema.optional()
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Minimal satu kolom perubahan wajib disertakan'
+  })
+
+export type UpdateClassSessionInput = z.infer<typeof updateClassSessionSchema>
+
+// ============================================================================
 // 7. Course Session Materials Schemas (Distribusi Materi & Status Bacaan)
 // ============================================================================
 

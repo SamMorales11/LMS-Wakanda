@@ -115,13 +115,15 @@ export class QuizService implements IQuizService {
   }
 
   public async getQuizzesByClassId(classId: string, userRole: string, userId: string): Promise<QuizDto[]> {
-    const studentId = (userRole === 'student') ? userId : undefined
-    return await this.quizRepo.findByClassId(classId, studentId)
+    const isStudent = userRole === 'student'
+    const quizzes = await this.quizRepo.findByClassId(classId, isStudent ? userId : undefined)
+    return isStudent ? quizzes.filter((q) => q.isPublished) : quizzes
   }
 
   public async getQuizzesBySessionId(sessionId: string, userRole: string, userId: string): Promise<QuizDto[]> {
-    const studentId = (userRole === 'student') ? userId : undefined
-    return await this.quizRepo.findBySessionId(sessionId, studentId)
+    const isStudent = userRole === 'student'
+    const quizzes = await this.quizRepo.findBySessionId(sessionId, isStudent ? userId : undefined)
+    return isStudent ? quizzes.filter((q) => q.isPublished) : quizzes
   }
 
   public async updateQuiz(id: string, dto: UpdateQuizDto, lecturerId: string): Promise<QuizDto> {

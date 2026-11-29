@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import type {
   QuizDto,
+  CreateQuizDto,
+  UpdateQuizDto,
   QuizSessionStateDto,
   QuizSessionQuestionItem,
   QuizAttemptDto,
@@ -111,6 +113,111 @@ export const useQuizStore = defineStore('quiz', {
         return []
       } finally {
         this.isLoading = false
+      }
+    },
+
+    /**
+     * Mengambil detail lengkap kuis/ujian (beserta daftar soal untuk dosen)
+     */
+    async fetchQuizDetail(quizId: string): Promise<QuizDto> {
+      const response = await $fetch<ApiResponse<QuizDto>>(`/api/quizzes/${quizId}`)
+      if (!response.success || !response.data) {
+        throw new Error(response.message || 'Gagal memuat detail kuis/ujian')
+      }
+      return response.data
+    },
+
+    /**
+     * Dosen: Membuat kuis atau ujian baru (QUIZ / MIDTERM_EXAM / FINAL_EXAM)
+     */
+    async createQuiz(payload: CreateQuizDto): Promise<QuizDto> {
+      this.isSubmitting = true
+      this.error = null
+      this.feedback = null
+
+      try {
+        const response = await $fetch<ApiResponse<QuizDto>>('/api/quizzes', {
+          method: 'POST',
+          body: payload
+        })
+
+        if (!response.success || !response.data) {
+          throw new Error(response.message || 'Gagal membuat kuis/ujian')
+        }
+
+        if (payload.sessionId) {
+          await this.fetchSessionQuizzes(payload.sessionId)
+        }
+        this.feedback = response.message || 'Ujian berhasil dibuat'
+        return response.data
+      } catch (err: any) {
+        const msg = err.data?.statusMessage || err.data?.message || err.message || 'Gagal membuat kuis/ujian'
+        this.error = msg
+        throw new Error(msg)
+      } finally {
+        this.isSubmitting = false
+      }
+    },
+
+    /**
+     * Dosen: Memperbarui konfigurasi & bank soal kuis/ujian
+     */
+    async updateQuiz(quizId: string, payload: UpdateQuizDto, sessionId?: string | null): Promise<QuizDto> {
+      this.isSubmitting = true
+      this.error = null
+      this.feedback = null
+
+      try {
+        const response = await $fetch<ApiResponse<QuizDto>>(`/api/quizzes/${quizId}`, {
+          method: 'PUT',
+          body: payload
+        })
+
+        if (!response.success || !response.data) {
+          throw new Error(response.message || 'Gagal memperbarui kuis/ujian')
+        }
+
+        const targetSessionId = sessionId || response.data.sessionId
+        if (targetSessionId) {
+          await this.fetchSessionQuizzes(targetSessionId)
+        }
+        this.feedback = response.message || 'Ujian berhasil diperbarui'
+        return response.data
+      } catch (err: any) {
+        const msg = err.data?.statusMessage || err.data?.message || err.message || 'Gagal memperbarui kuis/ujian'
+        this.error = msg
+        throw new Error(msg)
+      } finally {
+        this.isSubmitting = false
+      }
+    },
+
+    /**
+     * Dosen: Menghapus kuis/ujian dari sesi perkuliahan
+     */
+    async deleteQuiz(quizId: string, sessionId?: string | null): Promise<void> {
+      this.error = null
+      this.feedback = null
+
+      try {
+        const response = await $fetch<ApiResponse<{ deleted: boolean }>>(`/api/quizzes/${quizId}`, {
+          method: 'DELETE'
+        })
+
+        if (!response.success) {
+          throw new Error(response.message || 'Gagal menghapus kuis/ujian')
+        }
+
+        if (sessionId) {
+          await this.fetchSessionQuizzes(sessionId)
+        } else {
+          this.sessionQuizzes = this.sessionQuizzes.filter((q) => q.id !== quizId)
+        }
+        this.feedback = response.message || 'Ujian berhasil dihapus'
+      } catch (err: any) {
+        const msg = err.data?.statusMessage || err.data?.message || err.message || 'Gagal menghapus kuis/ujian'
+        this.error = msg
+        throw new Error(msg)
       }
     },
 

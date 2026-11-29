@@ -6,6 +6,7 @@ import type {
   CourseClassDto,
   CourseClassDetailDto,
   ClassSessionDto,
+  SessionStatus,
   GradeWeightDto,
   ApiResponse
 } from '~/types'
@@ -188,6 +189,37 @@ export const useAcademicStore = defineStore('academic', {
      */
     navigateSection(section: WorkspaceSectionId): void {
       this.activeSection = section
+    },
+
+    /**
+     * Memperbarui judul, deskripsi topik, tanggal, atau status sesi pertemuan
+     */
+    async updateSession(
+      sessionId: string,
+      payload: {
+        title?: string
+        topicDescription?: string | null
+        sessionDate?: string
+        status?: SessionStatus
+      }
+    ): Promise<ClassSessionDto> {
+      const response = await $fetch<ApiResponse<ClassSessionDto>>(`/api/sessions/${sessionId}`, {
+        method: 'PATCH',
+        body: payload
+      })
+
+      if (!response.success || !response.data) {
+        throw new Error(response.message || 'Gagal memperbarui detail pertemuan')
+      }
+
+      if (this.selectedClassDetail?.sessions) {
+        const idx = this.selectedClassDetail.sessions.findIndex(s => s.id === sessionId)
+        if (idx !== -1) {
+          this.selectedClassDetail.sessions[idx] = response.data
+        }
+      }
+
+      return response.data
     },
 
     /**

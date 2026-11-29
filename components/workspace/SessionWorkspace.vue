@@ -12,10 +12,11 @@ import {
   getMaterialPreviewUrl,
   getMaterialDownloadUrl
 } from '~/utils/materialFormat'
-import type { SessionMaterialDto, AssignmentDto, SubmissionDto, QuizDto, ApiResponse } from '~/types'
+import type { SessionMaterialDto, AssignmentDto, SubmissionDto, QuizDto, SessionStatus, ApiResponse } from '~/types'
 import PdfViewerModal from './PdfViewerModal.vue'
 import AddMaterialModal from './AddMaterialModal.vue'
 import AddAssignmentModal from './AddAssignmentModal.vue'
+import AddQuizModal from './AddQuizModal.vue'
 import SubmitAssignmentModal from './SubmitAssignmentModal.vue'
 import AssignmentSubmissionsModal from './AssignmentSubmissionsModal.vue'
 import GradingSubmissionsModal from './GradingSubmissionsModal.vue'
@@ -83,11 +84,99 @@ const isSubmitAssignmentOpen = ref(false)
 const selectedAssignmentForSubmit = ref<AssignmentDto | null>(null)
 const isOverviewModalOpen = ref(false)
 
-// State Ujian & Grading (Fase 3)
+// State Ujian & Grading (Fase 3 + Quiz Builder)
+const isAddQuizOpen = ref(false)
+const selectedQuizForEdit = ref<QuizDto | null>(null)
 const isGradingSubmissionsOpen = ref(false)
 const selectedAssignmentIdForGrading = ref<string | null>(null)
 const isGradingQuizAttemptsOpen = ref(false)
 const selectedQuizIdForGrading = ref<string | null>(null)
+
+// State Editor Pertemuan & Status Sesi (P-1 s/d P-16)
+const isEditSessionOpen = ref(false)
+const editSessionTitle = ref('')
+const editSessionTopic = ref('')
+const editSessionDate = ref('')
+const editSessionStatus = ref<'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED'>('SCHEDULED')
+const editSessionError = ref<string | null>(null)
+const isSavingSession = ref(false)
+
+const sessionStatusMeta = (status?: SessionStatus) => {
+  switch (status) {
+    case 'IN_PROGRESS':
+      return {
+        label: 'Sedang Berlangsung',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300'
+      }
+    case 'COMPLETED':
+      return {
+        label: 'Selesai',
+        badgeClass: 'bg-slate-100 text-slate-600 border-slate-300'
+      }
+    default:
+      return {
+        label: 'Terjadwal',
+        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'
+      }
+  }
+}
+
+const handleOpenEditSession = () => {
+  if (!selectedSession.value) return
+  editSessionTitle.value = selectedSession.value.title
+  editSessionTopic.value = selectedSession.value.topicDescription || ''
+  editSessionDate.value = selectedSession.value.sessionDate
+  editSessionStatus.value =
+    selectedSession.value.status === 'IN_PROGRESS' || selectedSession.value.status === 'COMPLETED'
+      ? selectedSession.value.status
+      : 'SCHEDULED'
+  editSessionError.value = null
+  isEditSessionOpen.value = true
+}
+
+const handleSaveSession = async () => {
+  if (!selectedSession.value) return
+  editSessionError.value = null
+
+  if (editSessionTitle.value.trim().length < 3) {
+    editSessionError.value = 'Judul pertemuan minimal 3 karakter.'
+    return
+  }
+
+  isSavingSession.value = true
+  try {
+    await academicStore.updateSession(selectedSession.value.id, {
+      title: editSessionTitle.value.trim(),
+      topicDescription: editSessionTopic.value.trim() || null,
+      sessionDate: editSessionDate.value,
+      status: editSessionStatus.value
+    })
+    isEditSessionOpen.value = false
+  } catch (err: any) {
+    editSessionError.value = err?.data?.statusMessage || err?.data?.message || err?.message || 'Gagal memperbarui pertemuan'
+  } finally {
+    isSavingSession.value = false
+  }
+}
+
+const handleOpenCreateQuiz = () => {
+  selectedQuizForEdit.value = null
+  isAddQuizOpen.value = true
+}
+
+const handleOpenEditQuiz = (q: QuizDto) => {
+  selectedQuizForEdit.value = q
+  isAddQuizOpen.value = true
+}
+
+const handleDeleteQuiz = async (q: QuizDto) => {
+  if (!confirm(`Hapus kuis/ujian '${q.title}'? Seluruh data pengerjaan mahasiswa juga akan terhapus.`)) return
+  try {
+    await quizStore.deleteQuiz(q.id, selectedSession.value?.id)
+  } catch (err: any) {
+    alert(err.message || 'Gagal menghapus kuis/ujian')
+  }
+}
 
 // Load Materi & Tugas per Sesi
 const fetchMaterials = async (sessionId?: string) => {
@@ -389,6 +478,12 @@ const formatFileSize = (bytes?: number | null) => {
           >
             <span class="font-mono font-bold">P-{{ s.sessionNumber }}</span>
             <span
+              v-if="s.status === 'IN_PROGRESS'"
+              class="w-1.5 h-1.5 rounded-full shrink-0"
+              :class="selectedSessionNum === s.sessionNumber ? 'bg-teal-300' : 'bg-emerald-500'"
+              title="Sedang Berlangsung"
+            ></span>
+            <span
               v-if="s.sessionType === 'MIDTERM_EXAM' || s.sessionType === 'FINAL_EXAM'"
               class="text-[9px] font-mono font-bold uppercase ml-0.5"
               :class="selectedSessionNum === s.sessionNumber ? 'text-teal-200' : (s.sessionType === 'MIDTERM_EXAM' ? 'text-[#D97706]' : 'text-[#1E3A8A]')"
@@ -404,7 +499,7 @@ const formatFileSize = (bytes?: number | null) => {
         <!-- Top Session Meta Bar -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-slate-100 gap-4">
           <div class="space-y-1">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span
                 class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold uppercase"
                 :class="{
@@ -415,6 +510,12 @@ const formatFileSize = (bytes?: number | null) => {
               >
                 {{ selectedSession.sessionType === 'MIDTERM_EXAM' ? 'Ujian Tengah Semester (UTS)' : (selectedSession.sessionType === 'FINAL_EXAM' ? 'Ujian Akhir Semester (UAS)' : 'Sesi Perkuliahan Tatap Muka') }}
               </span>
+              <span
+                class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase border"
+                :class="sessionStatusMeta(selectedSession.status).badgeClass"
+              >
+                {{ sessionStatusMeta(selectedSession.status).label }}
+              </span>
               <span class="text-xs text-slate-400 font-mono">Pertemuan Ke-{{ selectedSession.sessionNumber }} dari 16</span>
             </div>
 
@@ -423,14 +524,28 @@ const formatFileSize = (bytes?: number | null) => {
             </h3>
           </div>
 
-          <div class="text-left sm:text-right font-inter text-xs space-y-0.5">
-            <span class="text-slate-500 block">Jadwal Pelaksanaan</span>
-            <span class="font-bold text-slate-800 block font-jakarta">
-              {{ formatSessionDate(selectedSession.sessionDate) }}
-            </span>
-            <span class="font-mono text-scholarly-teal block">
-              {{ formatTime(selectedSession.startTime, '08:00') }} - {{ formatTime(selectedSession.endTime, '10:30') }} WIB
-            </span>
+          <div class="flex flex-col sm:items-end gap-2">
+            <div class="text-left sm:text-right font-inter text-xs space-y-0.5">
+              <span class="text-slate-500 block">Jadwal Pelaksanaan</span>
+              <span class="font-bold text-slate-800 block font-jakarta">
+                {{ formatSessionDate(selectedSession.sessionDate) }}
+              </span>
+              <span class="font-mono text-scholarly-teal block">
+                {{ formatTime(selectedSession.startTime, '08:00') }} - {{ formatTime(selectedSession.endTime, '10:30') }} WIB
+              </span>
+            </div>
+
+            <button
+              v-if="authStore.isLecturer || authStore.isAdmin"
+              type="button"
+              @click="handleOpenEditSession"
+              class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-academic-navy font-semibold text-[11px] font-jakarta transition inline-flex items-center gap-1.5 self-start sm:self-end"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              <span>Edit Pertemuan / Ubah Status</span>
+            </button>
           </div>
         </div>
 
@@ -853,16 +968,25 @@ const formatFileSize = (bytes?: number | null) => {
         <!-- BAGIAN 3: UJIAN & KUIS PERKULIAHAN (FASE 3)    -->
         <!-- ============================================== -->
         <div class="space-y-4 pt-2">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between flex-wrap gap-2">
             <div class="flex items-center space-x-2">
               <span class="w-2 h-4 rounded-full bg-academic-navy"></span>
               <h4 class="text-sm font-bold text-academic-navy font-jakarta tracking-tight">
-                Ujian & Evaluasi Sesi (Kuis / UTS / UAS)
+                Ujian &amp; Evaluasi Sesi (Kuis / UTS / UAS)
               </h4>
+              <span class="text-xs font-mono font-semibold text-slate-500">
+                ({{ quizStore.sessionQuizzes.length }})
+              </span>
             </div>
-            <span class="text-xs font-mono font-semibold text-slate-500">
-              {{ quizStore.sessionQuizzes.length }} Ujian Terdaftar
-            </span>
+
+            <button
+              v-if="authStore.isLecturer || authStore.isAdmin"
+              type="button"
+              @click="handleOpenCreateQuiz"
+              class="px-3.5 py-1.5 rounded-xl bg-academic-navy hover:bg-blue-900 text-white font-semibold text-xs transition shadow-xs flex items-center gap-1.5 font-jakarta"
+            >
+              <span>+ Buat Kuis / Ujian</span>
+            </button>
           </div>
 
           <!-- Empty State Ujian -->
@@ -901,12 +1025,21 @@ const formatFileSize = (bytes?: number | null) => {
                     </span>
                   </div>
 
-                  <span
-                    class="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase"
-                    :class="q.accessStatus === 'ACTIVE' ? 'bg-emerald-100 text-semantic-success' : (q.accessStatus === 'UPCOMING' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-500')"
-                  >
-                    {{ q.accessStatus === 'ACTIVE' ? 'Sedang Berlangsung' : (q.accessStatus === 'UPCOMING' ? 'Belum Dimulai' : 'Ujian Ditutup') }}
-                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <span
+                      v-if="authStore.isLecturer || authStore.isAdmin"
+                      class="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase border"
+                      :class="q.isPublished ? 'bg-teal-50 text-scholarly-teal border-teal-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                    >
+                      {{ q.isPublished ? 'Terpublikasi' : 'Draft' }}
+                    </span>
+                    <span
+                      class="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase"
+                      :class="q.accessStatus === 'ACTIVE' ? 'bg-emerald-100 text-semantic-success' : (q.accessStatus === 'UPCOMING' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-500')"
+                    >
+                      {{ q.accessStatus === 'ACTIVE' ? 'Sedang Berlangsung' : (q.accessStatus === 'UPCOMING' ? 'Belum Dimulai' : 'Ujian Ditutup') }}
+                    </span>
+                  </div>
                 </div>
 
                 <div>
@@ -962,9 +1095,29 @@ const formatFileSize = (bytes?: number | null) => {
                   <button
                     type="button"
                     @click="handleOpenGradingQuizAttempts(q.id)"
-                    class="w-full py-2 px-3 rounded-xl bg-academic-navy hover:bg-blue-900 text-white font-semibold text-xs font-jakarta transition flex items-center justify-center gap-1.5 shadow-xs"
+                    class="flex-1 py-2 px-3 rounded-xl bg-academic-navy hover:bg-blue-900 text-white font-semibold text-xs font-jakarta transition flex items-center justify-center gap-1.5 shadow-xs"
                   >
-                    <span>Koreksi Lembar Jawaban & Esai</span>
+                    <span>Koreksi Jawaban</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="handleOpenEditQuiz(q)"
+                    title="Edit Kuis / Ujian"
+                    class="py-2 px-3 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs font-jakarta transition"
+                  >
+                    Edit
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="handleDeleteQuiz(q)"
+                    title="Hapus Kuis / Ujian"
+                    class="p-2 rounded-xl text-slate-400 hover:text-semantic-danger hover:bg-red-50 transition"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
                   </button>
                 </template>
 
@@ -1075,5 +1228,146 @@ const formatFileSize = (bytes?: number | null) => {
       :quiz-id="selectedQuizIdForGrading"
       @close="isGradingQuizAttemptsOpen = false"
     />
+
+    <!-- Modal Buat & Edit Kuis / Ujian (Dosen / Admin - Phase 2) -->
+    <AddQuizModal
+      v-if="currentClass && selectedSession"
+      :is-open="isAddQuizOpen"
+      :class-id="currentClass.id"
+      :session-id="selectedSession.id"
+      :session-number="selectedSession.sessionNumber"
+      :edit-quiz="selectedQuizForEdit"
+      @close="isAddQuizOpen = false"
+    />
+
+    <!-- Modal Edit Pertemuan & Ubah Status Sesi (Dosen / Admin - Phase 2) -->
+    <div
+      v-if="isEditSessionOpen && selectedSession"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-deep-ink/60 backdrop-blur-xs transition-opacity"
+      @click.self="isEditSessionOpen = false"
+    >
+      <div class="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="bg-academic-navy text-white px-6 py-4 flex items-center justify-between shrink-0">
+          <div>
+            <span class="text-[10px] font-mono uppercase tracking-widest text-teal-300 font-bold">
+              Manajemen Pertemuan &bull; P-{{ selectedSession.sessionNumber }}
+            </span>
+            <h3 class="text-base font-bold font-jakarta">
+              Edit Topik &amp; Status Pertemuan
+            </h3>
+          </div>
+          <button
+            type="button"
+            @click="isEditSessionOpen = false"
+            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div v-if="editSessionError" class="px-6 py-3 bg-red-50 text-semantic-danger text-xs border-b border-red-200 font-inter">
+          {{ editSessionError }}
+        </div>
+
+        <form @submit.prevent="handleSaveSession" class="p-6 space-y-4 overflow-y-auto text-xs font-inter">
+          <!-- Status Pertemuan -->
+          <div class="space-y-1.5">
+            <label class="block font-semibold text-slate-700 font-jakarta">Status Pertemuan</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                @click="editSessionStatus = 'SCHEDULED'"
+                class="py-2 px-3 rounded-xl border font-semibold text-[11px] font-jakarta transition"
+                :class="editSessionStatus === 'SCHEDULED'
+                  ? 'bg-blue-50 border-blue-400 text-blue-800 ring-1 ring-blue-300'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                Terjadwal
+              </button>
+              <button
+                type="button"
+                @click="editSessionStatus = 'IN_PROGRESS'"
+                class="py-2 px-3 rounded-xl border font-semibold text-[11px] font-jakarta transition"
+                :class="editSessionStatus === 'IN_PROGRESS'
+                  ? 'bg-emerald-50 border-emerald-400 text-emerald-800 ring-1 ring-emerald-300'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                Berlangsung
+              </button>
+              <button
+                type="button"
+                @click="editSessionStatus = 'COMPLETED'"
+                class="py-2 px-3 rounded-xl border font-semibold text-[11px] font-jakarta transition"
+                :class="editSessionStatus === 'COMPLETED'
+                  ? 'bg-slate-100 border-slate-400 text-slate-800 ring-1 ring-slate-300'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+
+          <!-- Judul Pertemuan -->
+          <div class="space-y-1.5">
+            <label class="block font-semibold text-slate-700 font-jakarta">
+              Judul Pertemuan <span class="text-semantic-danger">*</span>
+            </label>
+            <input
+              v-model="editSessionTitle"
+              type="text"
+              required
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-scholarly-teal text-xs"
+            />
+          </div>
+
+          <!-- Tanggal Pertemuan -->
+          <div class="space-y-1.5">
+            <label class="block font-semibold text-slate-700 font-jakarta">
+              Tanggal Pelaksanaan
+            </label>
+            <input
+              v-model="editSessionDate"
+              type="date"
+              required
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-scholarly-teal font-mono text-xs"
+            />
+          </div>
+
+          <!-- Deskripsi Topik -->
+          <div class="space-y-1.5">
+            <label class="block font-semibold text-slate-700 font-jakarta">
+              Deskripsi Topik &amp; Rencana Pembelajaran
+            </label>
+            <textarea
+              v-model="editSessionTopic"
+              rows="4"
+              placeholder="Ringkasan materi dan capaian pembelajaran pada pertemuan ini..."
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-scholarly-teal text-xs"
+            ></textarea>
+          </div>
+        </form>
+
+        <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+          <button
+            type="button"
+            @click="isEditSessionOpen = false"
+            class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold text-xs font-jakarta hover:bg-slate-100 transition"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            @click="handleSaveSession"
+            :disabled="isSavingSession"
+            class="px-5 py-2 rounded-xl bg-academic-navy hover:bg-blue-900 text-white font-bold text-xs font-jakarta transition shadow-xs flex items-center gap-2 disabled:opacity-50"
+          >
+            <span v-if="isSavingSession" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+            <span>Simpan Perubahan</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
