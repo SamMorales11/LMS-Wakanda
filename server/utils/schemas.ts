@@ -122,7 +122,22 @@ export const updateCourseClassSchema = z.object({
   scheduleDay: z.string().trim().max(20).optional(),
   scheduleStart: z.string().trim().optional(),
   scheduleEnd: z.string().trim().optional(),
-  isActive: z.boolean().optional()
+  isActive: z.boolean().optional(),
+  lecturerId: z.string().uuid('Lecturer ID harus berupa UUID valid').optional().nullable()
+})
+
+// --- Class Enrollments Schemas ---
+export const enrollStudentsSchema = z
+  .object({
+    studentId: z.string().uuid('Format studentId harus UUID valid').optional(),
+    studentIds: z.array(z.string().uuid('Format studentIds harus berisi UUID valid')).min(1).max(100).optional()
+  })
+  .refine((data) => Boolean(data.studentId) || (Array.isArray(data.studentIds) && data.studentIds.length > 0), {
+    message: 'Wajib menyertakan studentId atau daftar studentIds minimal 1 mahasiswa'
+  })
+
+export const unenrollStudentSchema = z.object({
+  studentId: z.string({ required_error: 'studentId wajib disertakan' }).uuid('Format studentId harus UUID valid')
 })
 
 // Types

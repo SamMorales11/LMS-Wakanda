@@ -151,6 +151,13 @@ const criticalPercent = (row: { criticalCount: number; totalStudents: number }) 
             v-if="ewsStore.isLoading"
             class="text-[11px] font-mono text-slate-400"
           >Memuat...</span>
+          <button
+            type="button"
+            @click="academicStore.navigateSection('classes-list')"
+            class="px-3 py-1.5 rounded-sm bg-[#1E3A8A] hover:bg-blue-900 text-white text-[11px] font-bold font-jakarta transition"
+          >
+            Kelola Kelas &amp; Semester &rarr;
+          </button>
         </div>
       </div>
 

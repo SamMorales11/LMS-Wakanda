@@ -114,6 +114,27 @@ export interface UpdateCourseClassDto {
   scheduleStart?: string
   scheduleEnd?: string
   isActive?: boolean
+  lecturerId?: string | null
+}
+
+export interface ProgramDto {
+  id: string
+  code: string
+  name: string
+  degree: string
+  description?: string | null
+  isActive: boolean
+}
+
+export interface ClassEnrollmentStudentDto {
+  id: string
+  classId: string
+  studentId: string
+  studentName: string
+  studentEmail: string
+  studentNim?: string | null
+  status: 'ENROLLED' | 'DROPPED' | 'COMPLETED' | 'PENDING'
+  enrolledAt: string
 }
 
 export interface ClassSessionDto {

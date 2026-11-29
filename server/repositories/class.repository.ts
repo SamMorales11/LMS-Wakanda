@@ -378,18 +378,38 @@ export class ClassRepository implements IClassRepository {
   }
 
   public async update(id: string, dto: UpdateCourseClassDto): Promise<CourseClassDto | null> {
-    const rows = await db.update(courseClasses).set({
-      ...(dto.code !== undefined && { code: dto.code.trim().toUpperCase() }),
-      ...(dto.capacity !== undefined && { capacity: dto.capacity }),
-      ...(dto.room !== undefined && { room: dto.room?.trim() || null }),
-      ...(dto.scheduleDay !== undefined && { scheduleDay: dto.scheduleDay?.trim().toUpperCase() || null }),
-      ...(dto.scheduleStart !== undefined && { scheduleStart: dto.scheduleStart }),
-      ...(dto.scheduleEnd !== undefined && { scheduleEnd: dto.scheduleEnd }),
-      ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-      updatedAt: new Date()
-    }).where(eq(courseClasses.id, id)).returning()
+    return db.transaction(async (tx) => {
+      const rows = await tx.update(courseClasses).set({
+        ...(dto.code !== undefined && { code: dto.code.trim().toUpperCase() }),
+        ...(dto.capacity !== undefined && { capacity: dto.capacity }),
+        ...(dto.room !== undefined && { room: dto.room?.trim() || null }),
+        ...(dto.scheduleDay !== undefined && { scheduleDay: dto.scheduleDay?.trim().toUpperCase() || null }),
+        ...(dto.scheduleStart !== undefined && { scheduleStart: dto.scheduleStart }),
+        ...(dto.scheduleEnd !== undefined && { scheduleEnd: dto.scheduleEnd }),
+        ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+        updatedAt: new Date()
+      }).where(eq(courseClasses.id, id)).returning()
 
-    return rows[0] ? this.findById(rows[0].id) : null
+      if (!rows[0]) {
+        return null
+      }
+
+      if (dto.lecturerId !== undefined) {
+        await tx.delete(classLecturers).where(and(eq(classLecturers.classId, id), eq(classLecturers.isPrimary, true)))
+        if (dto.lecturerId) {
+          await tx.insert(classLecturers).values({
+            classId: id,
+            lecturerId: dto.lecturerId,
+            isPrimary: true
+          }).onConflictDoUpdate({
+            target: [classLecturers.classId, classLecturers.lecturerId],
+            set: { isPrimary: true }
+          })
+        }
+      }
+
+      return rows[0]
+    }).then((updatedRow) => (updatedRow ? this.findById(updatedRow.id) : null))
   }
 
   public async delete(id: string): Promise<boolean> {
