@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useAuthStore } from '~/stores/useAuthStore'
 import { useAcademicStore } from '~/stores/useAcademicStore'
 import { useEwsStore } from '~/stores/useEwsStore'
@@ -9,6 +9,13 @@ const academicStore = useAcademicStore()
 const ewsStore = useEwsStore()
 
 const isExpanded = ref(true)
+
+const handleGoToTargetUas = () => {
+  academicStore.navigateSection('grades')
+  nextTick(() => {
+    document.getElementById('simulasi-target-uas')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
 
 const profile = computed(() => ewsStore.myStudentEws)
 const isAtRisk = computed(() => ewsStore.isStudentAtRisk)
@@ -152,8 +159,9 @@ const issues = computed(() => {
           </p>
         </div>
 
-        <a
-          href="#student-grades"
+        <button
+          type="button"
+          @click="handleGoToTargetUas"
           class="px-3.5 py-2 rounded-xl text-xs font-bold font-jakarta transition whitespace-nowrap shadow-2xs inline-flex items-center gap-1.5 shrink-0"
           :class="isCritical ? 'bg-semantic-danger text-white hover:bg-red-700' : 'bg-amber-alert text-white hover:bg-amber-700'"
         >
@@ -161,7 +169,7 @@ const issues = computed(() => {
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
           </svg>
-        </a>
+        </button>
       </div>
     </div>
   </div>

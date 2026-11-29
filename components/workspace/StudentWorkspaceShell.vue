@@ -15,13 +15,29 @@ const authStore = useAuthStore()
 const academicStore = useAcademicStore()
 
 const activeSection = ref<WorkspaceSectionId>(props.defaultSection)
+academicStore.setActiveSection(props.defaultSection)
 
 watch(
   () => props.defaultSection,
   (val) => {
     activeSection.value = val
+    academicStore.setActiveSection(val)
   }
 )
+
+watch(
+  () => academicStore.activeSection,
+  (val) => {
+    if (val && val !== activeSection.value) {
+      activeSection.value = val
+    }
+  }
+)
+
+const handleSectionChange = (section: WorkspaceSectionId) => {
+  activeSection.value = section
+  academicStore.setActiveSection(section)
+}
 
 onMounted(async () => {
   await Promise.all([
@@ -37,7 +53,7 @@ onMounted(async () => {
     <StudentTopNav
       :sections="sections"
       :active-section="activeSection"
-      @update:active-section="(section) => activeSection = section"
+      @update:active-section="handleSectionChange"
     />
 
     <!-- Main Learning Canvas -->

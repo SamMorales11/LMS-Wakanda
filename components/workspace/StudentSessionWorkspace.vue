@@ -10,6 +10,13 @@ import EwsAlertBanner from './EwsAlertBanner.vue'
 import ContextualPanel from './ContextualPanel.vue'
 import PdfViewerModal from './PdfViewerModal.vue'
 import SubmitAssignmentModal from './SubmitAssignmentModal.vue'
+import {
+  getMaterialTypeLabel,
+  getMaterialActionKind,
+  getMaterialExternalHref,
+  getMaterialPreviewUrl,
+  getMaterialDownloadUrl
+} from '~/utils/materialFormat'
 
 const academicStore = useAcademicStore()
 const authStore = useAuthStore()
@@ -21,6 +28,14 @@ const currentClass = computed(() => academicStore.selectedClassDetail || academi
 const sessions = computed(() => academicStore.sessions)
 const selectedSession = computed(() => academicStore.selectedSession)
 const selectedSessionNum = computed(() => academicStore.selectedSessionNumber)
+
+// Responsivitas mobile < 1024px: 3 tab navigasi panel
+const mobileActivePane = ref<'syllabus' | 'content' | 'panel'>('content')
+
+const handleSelectSession = (sessionNumber: number) => {
+  academicStore.selectSession(sessionNumber)
+  mobileActivePane.value = 'content'
+}
 
 // State Materi Perkuliahan
 const materials = ref<SessionMaterialDto[]>([])
@@ -175,7 +190,7 @@ const handleToggleReadStatus = async (m: SessionMaterialDto) => {
 
 const handleOpenPdfPreview = (m: SessionMaterialDto) => {
   previewPdfTitle.value = m.title
-  previewPdfUrl.value = m.fileUrl || ''
+  previewPdfUrl.value = getMaterialPreviewUrl(m)
   isPdfModalOpen.value = true
 }
 
@@ -256,12 +271,53 @@ const getAttendanceBadgeInfo = (sessionId: string) => {
       </div>
     </div>
 
-    <!-- 3-KOLOM LEARNING LAYOUT -->
-    <div v-else class="flex-1 flex overflow-hidden w-full">
+    <!-- 3-KOLOM LEARNING LAYOUT (Mobile: Tab Switcher < 1024px, Desktop: 3-Kolom >= 1024px) -->
+    <div v-else class="flex-1 flex flex-col lg:flex-row overflow-hidden w-full">
+      <!-- Bar Navigasi Panel Khusus Layar Mobile / Tablet (< 1024px) -->
+      <div class="lg:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          @click="mobileActivePane = 'syllabus'"
+          class="flex-1 py-1.5 px-2 rounded-sm text-[11px] font-jakarta font-bold transition text-center truncate border"
+          :class="mobileActivePane === 'syllabus'
+            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+        >
+          Daftar Pertemuan (P-{{ selectedSessionNum }})
+        </button>
+        <button
+          type="button"
+          @click="mobileActivePane = 'content'"
+          class="flex-1 py-1.5 px-2 rounded-sm text-[11px] font-jakarta font-bold transition text-center truncate border"
+          :class="mobileActivePane === 'content'
+            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+        >
+          Materi &amp; Tugas
+        </button>
+        <button
+          type="button"
+          @click="mobileActivePane = 'panel'"
+          class="flex-1 py-1.5 px-2 rounded-sm text-[11px] font-jakarta font-bold transition text-center truncate border flex items-center justify-center gap-1"
+          :class="mobileActivePane === 'panel'
+            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+        >
+          <span
+            v-if="attendanceStore.hasActiveToken && !attendanceStore.isStudentAttended"
+            class="w-1.5 h-1.5 rounded-full bg-[#0D9488] shrink-0"
+          ></span>
+          <span class="truncate">Presensi &amp; Tenggat</span>
+        </button>
+      </div>
+
       <!-- =================================================================== -->
       <!-- KOLOM 1 (KIRI, ~w-72): VERTICAL SYLLABUS TIMELINE P-1 s/d P-16      -->
       <!-- =================================================================== -->
-      <aside class="w-64 sm:w-72 border-r border-slate-200/90 bg-white flex flex-col h-full shrink-0 shadow-none overflow-hidden">
+      <aside
+        class="lg:w-72 border-r border-slate-200/90 bg-white flex-col h-full shrink-0 shadow-none overflow-hidden"
+        :class="mobileActivePane === 'syllabus' ? 'flex w-full' : 'hidden lg:flex'"
+      >
         <!-- Header Silabus -->
         <div class="p-3.5 border-b border-slate-200/90 bg-slate-50/70 shrink-0 space-y-1.5">
           <div class="flex items-center justify-between">
@@ -289,7 +345,7 @@ const getAttendanceBadgeInfo = (sessionId: string) => {
             v-for="s in sessions"
             :key="s.id"
             type="button"
-            @click="academicStore.selectSession(s.sessionNumber)"
+            @click="handleSelectSession(s.sessionNumber)"
             class="w-full text-left p-2.5 rounded-sm border transition flex flex-col gap-1.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
             :class="selectedSessionNum === s.sessionNumber
               ? 'bg-blue-50/70 border-[#1E3A8A] shadow-2xs'
@@ -344,7 +400,10 @@ const getAttendanceBadgeInfo = (sessionId: string) => {
       <!-- =================================================================== -->
       <!-- KOLOM 2 (TENGAH, flex-1): MATERI BACAAN, PROGRES BACA, TUGAS & KUIS  -->
       <!-- =================================================================== -->
-      <main class="flex-1 flex flex-col min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-7 space-y-5 bg-[#F8FAFC]">
+      <main
+        class="flex-1 flex-col min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-7 space-y-5 bg-[#F8FAFC]"
+        :class="mobileActivePane === 'content' ? 'flex' : 'hidden lg:flex'"
+      >
         <!-- 1. Banner EWS jika ada catatan presensi/tugas -->
         <EwsAlertBanner />
 
@@ -475,9 +534,13 @@ const getAttendanceBadgeInfo = (sessionId: string) => {
                     {{ m.description }}
                   </p>
                   <div class="flex items-center gap-2 text-[10px] font-mono text-slate-400 mt-1">
-                    <span>PDF</span>
-                    <span>&bull;</span>
-                    <span>{{ formatFileSize(m.fileSize) }}</span>
+                    <span class="px-1.5 py-0.2 rounded-xs bg-slate-100 text-slate-600 font-bold uppercase border border-slate-200">
+                      {{ getMaterialTypeLabel(m.materialType) }}
+                    </span>
+                    <template v-if="formatFileSize(m.fileSize)">
+                      <span>&bull;</span>
+                      <span>{{ formatFileSize(m.fileSize) }}</span>
+                    </template>
                     <template v-if="m.isCompleted">
                       <span>&bull;</span>
                       <span class="text-teal-700 font-bold">Selesai Dibaca</span>
@@ -503,28 +566,54 @@ const getAttendanceBadgeInfo = (sessionId: string) => {
                   <span>{{ m.isCompleted ? 'Selesai Dibaca' : 'Tandai Sudah Dibaca' }}</span>
                 </button>
 
-                <!-- Pratinjau Dokumen In-App -->
-                <button
-                  type="button"
-                  @click="handleOpenPdfPreview(m)"
-                  class="px-2.5 py-1.5 rounded-sm bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-semibold font-jakarta transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-                >
-                  Pratinjau
-                </button>
-
-                <!-- Unduh File -->
+                <!-- Aksi 1: Video / Tautan Eksternal -> Buka Tautan di Tab Baru -->
                 <a
-                  v-if="m.fileUrl"
-                  :href="m.fileUrl"
+                  v-if="getMaterialActionKind(m) === 'link'"
+                  :href="getMaterialExternalHref(m)"
                   target="_blank"
-                  download
-                  class="p-1.5 rounded-sm border border-slate-300 text-slate-600 hover:bg-slate-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
-                  title="Unduh Berkas"
+                  rel="noopener noreferrer"
+                  class="px-2.5 py-1.5 rounded-sm bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-semibold font-jakarta transition flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  <span>Buka Tautan</span>
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
                   </svg>
                 </a>
+
+                <!-- Aksi 2: Kode Sumber (.zip) -> Unduh Kode Langsung Tanpa PDF Viewer -->
+                <a
+                  v-else-if="getMaterialActionKind(m) === 'code'"
+                  :href="getMaterialDownloadUrl(m)"
+                  download
+                  class="px-2.5 py-1.5 rounded-sm bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-semibold font-jakarta transition flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>Unduh Kode</span>
+                </a>
+
+                <!-- Aksi 3: Slide / Dokumen -> Pratinjau PDF In-App & Unduh -->
+                <template v-else>
+                  <button
+                    type="button"
+                    @click="handleOpenPdfPreview(m)"
+                    class="px-2.5 py-1.5 rounded-sm bg-[#1E3A8A] hover:bg-blue-900 text-white text-xs font-semibold font-jakarta transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+                  >
+                    Pratinjau
+                  </button>
+
+                  <a
+                    :href="getMaterialDownloadUrl(m)"
+                    download
+                    class="p-1.5 rounded-sm border border-slate-300 text-slate-600 hover:bg-slate-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+                    title="Unduh Berkas"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                  </a>
+                </template>
               </div>
             </div>
           </div>
@@ -706,7 +795,12 @@ const getAttendanceBadgeInfo = (sessionId: string) => {
       <!-- =================================================================== -->
       <!-- KOLOM 3 (KANAN, ~w-80): WIDGET CHECK-IN PIN PRESENSI & TENGGAT TERDEKAT-->
       <!-- =================================================================== -->
-      <ContextualPanel class="w-72 sm:w-80 border-l border-slate-200/90" />
+      <div
+        class="h-full shrink-0 overflow-hidden"
+        :class="mobileActivePane === 'panel' ? 'flex w-full lg:w-80 xl:w-96' : 'hidden lg:flex lg:w-80 xl:w-96'"
+      >
+        <ContextualPanel class="w-full lg:w-full xl:w-full border-l-0 lg:border-l border-slate-200/90" />
+      </div>
     </div>
 
     <!-- Modals -->

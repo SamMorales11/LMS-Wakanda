@@ -16,13 +16,30 @@ const authStore = useAuthStore()
 const academicStore = useAcademicStore()
 
 const activeSection = ref<WorkspaceSectionId>(props.defaultSection)
+academicStore.setActiveSection(props.defaultSection)
 
 watch(
   () => props.defaultSection,
   (value) => {
     activeSection.value = value
+    academicStore.setActiveSection(value)
   }
 )
+
+watch(
+  () => academicStore.activeSection,
+  (value) => {
+    if (value && value !== activeSection.value) {
+      activeSection.value = value
+    }
+  }
+)
+
+const handleSectionChange = (section: WorkspaceSectionId) => {
+  activeSection.value = section
+  academicStore.setActiveSection(section)
+  isMobileSidebarOpen.value = false
+}
 
 const activeNavItem = computed(
   () => props.sections.find(item => item.id === activeSection.value) || props.sections[0]
@@ -166,7 +183,7 @@ const togglePanelCollapsed = () => {
         <SidebarNav
           :sections="sections"
           :active-section="activeSection"
-          @update:active-section="(section) => { activeSection = section; isMobileSidebarOpen = false; }"
+          @update:active-section="handleSectionChange"
         />
       </div>
 

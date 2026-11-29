@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useAuthStore } from './useAuthStore'
+import type { WorkspaceSectionId } from '~/utils/workspaceNav'
 import type {
   AcademicTermDto,
   CourseClassDto,
@@ -15,6 +16,7 @@ interface AcademicState {
   selectedClassId: string | null
   selectedClassDetail: CourseClassDetailDto | null
   selectedSessionNumber: number
+  activeSection: WorkspaceSectionId | null
   isLoading: boolean
   isDetailLoading: boolean
   error: string | null
@@ -27,6 +29,7 @@ export const useAcademicStore = defineStore('academic', {
     selectedClassId: null,
     selectedClassDetail: null,
     selectedSessionNumber: 1,
+    activeSection: null,
     isLoading: false,
     isDetailLoading: false,
     error: null
@@ -171,6 +174,20 @@ export const useAcademicStore = defineStore('academic', {
       if (sessionNumber >= 1 && sessionNumber <= 16) {
         this.selectedSessionNumber = sessionNumber
       }
+    },
+
+    /**
+     * Menyinkronkan section aktif saat ini tanpa memaksa navigasi
+     */
+    setActiveSection(section: WorkspaceSectionId): void {
+      this.activeSection = section
+    },
+
+    /**
+     * Berpindah tab section workspace dari komponen anak (mis. EwsAlertBanner)
+     */
+    navigateSection(section: WorkspaceSectionId): void {
+      this.activeSection = section
     },
 
     /**

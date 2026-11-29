@@ -4,6 +4,14 @@ import { useAcademicStore } from '~/stores/useAcademicStore'
 import { useAuthStore } from '~/stores/useAuthStore'
 import { useAssignmentStore } from '~/stores/useAssignmentStore'
 import { useQuizStore } from '~/stores/useQuizStore'
+import { useGradebookStore } from '~/stores/useGradebookStore'
+import {
+  getMaterialTypeLabel,
+  getMaterialActionKind,
+  getMaterialExternalHref,
+  getMaterialPreviewUrl,
+  getMaterialDownloadUrl
+} from '~/utils/materialFormat'
 import type { SessionMaterialDto, AssignmentDto, SubmissionDto, QuizDto, ApiResponse } from '~/types'
 import PdfViewerModal from './PdfViewerModal.vue'
 import AddMaterialModal from './AddMaterialModal.vue'
@@ -19,11 +27,45 @@ const academicStore = useAcademicStore()
 const authStore = useAuthStore()
 const assignmentStore = useAssignmentStore()
 const quizStore = useQuizStore()
+const gradebookStore = useGradebookStore()
 
 const currentClass = computed(() => academicStore.selectedClassDetail || academicStore.selectedClass)
 const sessions = computed(() => academicStore.sessions)
 const selectedSession = computed(() => academicStore.selectedSession)
 const selectedSessionNum = computed(() => academicStore.selectedSessionNumber)
+
+const WEIGHT_COMPONENTS: Array<{ key: string; label: string; defaultPct: number }> = [
+  { key: 'ATTENDANCE', label: 'Kehadiran', defaultPct: 10 },
+  { key: 'ASSIGNMENT', label: 'Tugas', defaultPct: 20 },
+  { key: 'QUIZ', label: 'Kuis', defaultPct: 15 },
+  { key: 'MIDTERM_EXAM', label: 'UTS', defaultPct: 25 },
+  { key: 'FINAL_EXAM', label: 'UAS', defaultPct: 30 }
+]
+
+const dynamicGradeWeights = computed(() => {
+  const classId = currentClass.value?.id
+  const fromGradebook =
+    classId && gradebookStore.gradebook?.classId === classId && gradebookStore.weights.length > 0
+      ? gradebookStore.weights
+      : null
+
+  const weightMap = new Map<string, number>()
+  if (fromGradebook) {
+    fromGradebook.forEach((w) => weightMap.set(w.componentName, Number(w.weightPercentage)))
+  } else {
+    academicStore.gradeWeights.forEach((w) => weightMap.set(w.componentName, Number(w.weightPercentage)))
+  }
+
+  return WEIGHT_COMPONENTS.map((comp) => ({
+    key: comp.key,
+    label: comp.label,
+    percentage: weightMap.has(comp.key) ? weightMap.get(comp.key)! : comp.defaultPct
+  }))
+})
+
+const totalWeightPercentage = computed(() =>
+  Math.round(dynamicGradeWeights.value.reduce((sum, item) => sum + item.percentage, 0) * 10) / 10
+)
 
 // State Materi Perkuliahan
 const materials = ref<SessionMaterialDto[]>([])
@@ -182,7 +224,7 @@ const formatSessionDate = (dateStr?: string) => {
 // Handler Pratinjau Dokumen PDF In-App
 const handleOpenPdfPreview = (m: SessionMaterialDto) => {
   previewPdfTitle.value = m.title
-  previewPdfUrl.value = m.fileUrl || ''
+  previewPdfUrl.value = getMaterialPreviewUrl(m)
   isPdfModalOpen.value = true
 }
 
@@ -484,7 +526,7 @@ const formatFileSize = (bytes?: number | null) => {
                 <!-- Top Badge Row -->
                 <div class="flex items-center justify-between">
                   <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase bg-alabaster-slate text-slate-600 border border-slate-200">
-                    {{ m.materialType === 'SLIDE' ? 'Slide PDF' : (m.materialType === 'CODE' ? 'Kode Sumber' : (m.materialType === 'VIDEO' ? 'Video' : 'Dokumen')) }}
+                    {{ getMaterialTypeLabel(m.materialType) }}
                   </span>
 
                   <span v-if="m.fileSize" class="text-[10px] font-mono text-slate-400">
@@ -506,30 +548,58 @@ const formatFileSize = (bytes?: number | null) => {
               <!-- Action Buttons & Read Status -->
               <div class="pt-3 border-t border-slate-100 space-y-2">
                 <div class="flex items-center gap-2">
-                  <!-- Tombol Pratinjau PDF In-App -->
-                  <button
-                    v-if="(m.materialType === 'SLIDE' || m.materialType === 'DOCUMENT') && m.fileUrl"
-                    type="button"
-                    @click="handleOpenPdfPreview(m)"
-                    class="flex-1 py-1.5 px-2.5 rounded-xl bg-scholarly-teal/10 hover:bg-scholarly-teal/20 text-scholarly-teal font-bold text-[11px] transition text-center flex items-center justify-center gap-1.5 font-jakarta"
-                  >
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z" />
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    <span>Pratinjau PDF</span>
-                  </button>
-
-                  <!-- Tombol Akses Kode / Video -->
+                  <!-- Aksi 1: Video / Tautan Eksternal -> Buka Tautan di Tab Baru -->
                   <a
-                    v-else-if="m.externalUrl || m.fileUrl"
-                    :href="m.externalUrl || m.fileUrl!"
+                    v-if="getMaterialActionKind(m) === 'link'"
+                    :href="getMaterialExternalHref(m)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="flex-1 py-1.5 px-2.5 rounded-xl bg-academic-navy/10 hover:bg-academic-navy/20 text-academic-navy font-bold text-[11px] transition text-center flex items-center justify-center gap-1.5 font-jakarta"
                   >
-                    <span>{{ m.materialType === 'VIDEO' ? 'Tonton Video' : 'Akses Kode' }}</span>
+                    <span>Buka Tautan</span>
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                    </svg>
                   </a>
+
+                  <!-- Aksi 2: Kode Sumber (.zip) -> Unduh Kode Tanpa PDF Viewer -->
+                  <a
+                    v-else-if="getMaterialActionKind(m) === 'code'"
+                    :href="getMaterialDownloadUrl(m)"
+                    download
+                    class="flex-1 py-1.5 px-2.5 rounded-xl bg-academic-navy/10 hover:bg-academic-navy/20 text-academic-navy font-bold text-[11px] transition text-center flex items-center justify-center gap-1.5 font-jakarta"
+                  >
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>Unduh Kode</span>
+                  </a>
+
+                  <!-- Aksi 3: Slide / Dokumen -> Pratinjau PDF In-App & Unduh -->
+                  <template v-else>
+                    <button
+                      type="button"
+                      @click="handleOpenPdfPreview(m)"
+                      class="flex-1 py-1.5 px-2.5 rounded-xl bg-scholarly-teal/10 hover:bg-scholarly-teal/20 text-scholarly-teal font-bold text-[11px] transition text-center flex items-center justify-center gap-1.5 font-jakarta"
+                    >
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <span>Pratinjau PDF</span>
+                    </button>
+
+                    <a
+                      :href="getMaterialDownloadUrl(m)"
+                      download
+                      title="Unduh Berkas"
+                      class="p-1.5 rounded-xl border border-slate-200 text-slate-500 hover:text-academic-navy hover:bg-slate-50 transition"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                    </a>
+                  </template>
 
                   <!-- Tombol Hapus untuk Dosen / Admin -->
                   <button
@@ -670,7 +740,7 @@ const formatFileSize = (bytes?: number | null) => {
                   </div>
 
                   <div v-if="a.cutoffDate" class="flex items-center justify-between text-slate-600">
-                    <span class="text-slate-500">Penutupan (cutoff_date):</span>
+                    <span class="text-slate-500">Batas Akhir Susulan:</span>
                     <span class="font-bold text-amber-800">
                       {{ new Date(a.cutoffDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }} WIB
                     </span>
@@ -687,8 +757,8 @@ const formatFileSize = (bytes?: number | null) => {
                   <!-- State Sudah Dikumpulkan -->
                   <div v-if="a.mySubmission" class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-2">
                     <div class="flex items-center justify-between">
-                      <span class="text-[11px] font-bold text-slate-700 font-jakarta">Pengumpulan Anda:</span>
-                      <!-- Status Ketepatan Waktu: Tepat Waktu (#16A34A) vs Terlambat (#DC2626) -->
+                      <span class="text-[11px] font-bold text-slate-700 font-jakarta">Pengumpulanmu:</span>
+                      <!-- Status Ketepatan Waktu: Tepat Waktu vs Terlambat -->
                       <span
                         class="px-2 py-0.5 rounded font-mono text-[10px] font-bold text-white uppercase"
                         :style="{ backgroundColor: a.mySubmission.timingColor }"
@@ -713,7 +783,7 @@ const formatFileSize = (bytes?: number | null) => {
 
                   <!-- State Belum Mengumpulkan -->
                   <div v-else class="text-center py-2 text-xs text-slate-500 font-inter">
-                    Anda belum mengumpulkan tugas ini.
+                    Kamu belum mengumpulkan tugas ini.
                   </div>
                 </div>
               </div>
@@ -759,7 +829,7 @@ const formatFileSize = (bytes?: number | null) => {
                     disabled
                     class="w-full py-2 px-3 rounded-xl bg-slate-100 text-slate-400 font-semibold text-xs font-jakarta cursor-not-allowed"
                   >
-                    Pengumpulan Ditutup (Melewati Batas Cutoff)
+                    Pengumpulan Ditutup (Batas Akhir Telah Lewat)
                   </button>
 
                   <button
@@ -871,7 +941,7 @@ const formatFileSize = (bytes?: number | null) => {
                 <!-- Hasil Mahasiswa jika sudah pernah mencoba -->
                 <div v-if="authStore.isStudent && q.myLatestAttempt" class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-1 text-xs">
                   <div class="flex items-center justify-between">
-                    <span class="font-bold text-slate-700 font-jakarta">Status Ujian Anda:</span>
+                    <span class="font-bold text-slate-700 font-jakarta">Status Ujianmu:</span>
                     <span class="font-mono font-bold text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
                       {{ q.myLatestAttempt.status }}
                     </span>
@@ -927,22 +997,20 @@ const formatFileSize = (bytes?: number | null) => {
             </div>
             <div>
               <h5 class="text-xs font-bold text-academic-navy font-jakarta">
-                Bobot Evaluasi Kelas (Total 100%)
+                Bobot Evaluasi Kelas (Total {{ totalWeightPercentage }}%)
               </h5>
               <p class="text-[11px] text-slate-600 font-inter">
                 Komponen penilaian yang berlaku seragam untuk seluruh sesi kelas ini.
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-white text-slate-700 border border-slate-200">
-              Kehadiran: 10%
-            </span>
-            <span class="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-white text-slate-700 border border-slate-200">
-              UTS: 25%
-            </span>
-            <span class="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-white text-slate-700 border border-slate-200">
-              UAS: 30%
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              v-for="w in dynamicGradeWeights"
+              :key="w.key"
+              class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-white text-slate-700 border border-slate-200"
+            >
+              {{ w.label }}: {{ w.percentage }}%
             </span>
           </div>
         </div>

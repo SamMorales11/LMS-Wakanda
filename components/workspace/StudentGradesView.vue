@@ -259,7 +259,7 @@ const attendanceTierConfig = computed(() => {
     <!-- ============================================== -->
     <!-- FITUR UNGGULAN: SIMULASI TARGET NILAI UAS      -->
     <!-- ============================================== -->
-    <section class="bg-white rounded-sm p-6 sm:p-7 shadow-none border border-slate-200 border-t-2 border-t-[#0D9488] space-y-6">
+    <section id="simulasi-target-uas" class="bg-white rounded-sm p-6 sm:p-7 shadow-none border border-slate-200 border-t-2 border-t-[#0D9488] space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-sm bg-[#1E3A8A] text-white text-[10px] font-mono font-bold uppercase tracking-wider mb-2">

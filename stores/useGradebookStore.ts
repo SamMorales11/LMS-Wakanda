@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { useAcademicStore } from './useAcademicStore'
 import type {
   ClassGradebookDto,
   StudentGradeBreakdownDto,
@@ -131,8 +132,12 @@ export const useGradebookStore = defineStore('gradebook', {
         }
 
         this.feedback = 'Bobot penilaian kelas berhasil diperbarui dan diselaraskan ke 100%'
-        // Refresh gradebook
+        // Refresh gradebook & sinkronkan bobot di academicStore jika kelas sama sedang terbuka
         await this.fetchClassGradebook(classId)
+        const academicStore = useAcademicStore()
+        if (academicStore.selectedClassDetail?.id === classId) {
+          await academicStore.fetchClassDetail(classId)
+        }
         return response.data
       } catch (err: any) {
         const msg = err.data?.statusMessage || err.data?.message || err.message || 'Gagal menyimpan bobot penilaian'
